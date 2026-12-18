@@ -1,0 +1,44 @@
+name: Daily drops refresh
+
+on:
+  schedule:
+    - cron: '23 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: drops-shelf
+  cancel-in-progress: false
+
+jobs:
+  shelf:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Refresh drops.json from official
+        continue-on-error: true
+        run: node scripts/refresh-drops.mjs
+      - name: Commit refreshed data if changed
+        run: |
+          git config user.name 'drops-shelf-bot'
+          git config user.email 'drops-shelf-bot@users.noreply.github.com'
+          if ! git diff --quiet -- public/data; then
+            git add public/data
+            git commit -m "data: refresh drops.json from official $(date -u +%Y-%m-%d)"
+            git push
+          fi
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+      - id: deployment
+        uses: actions/deploy-pages@v4
